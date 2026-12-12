@@ -1,8 +1,11 @@
-
 import os
 import re
 import sqlite3
 from functools import wraps
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from flask import (
     Flask, render_template, request, redirect,
@@ -14,8 +17,10 @@ from database import get_db, init_db
 
 try:
     from twilio.rest import Client
+    from twilio.base.exceptions import TwilioRestException
 except ImportError:
     Client = None
+    TwilioRestException = Exception
 
 
 app = Flask(__name__)
@@ -39,25 +44,41 @@ def login_required(f):
 def send_sms(phone, message):
     account_sid = os.getenv("TWILIO_ACCOUNT_SID")
     auth_token = os.getenv("TWILIO_AUTH_TOKEN")
-    from_number = os.getenv("TWILIO_FROM_NUMBER")
-
-    if not all([account_sid, auth_token, from_number]):
-        return "NOT_CONFIGURED", None, "Twilio credentials are missing."
+    from_number = os.getenv("TWILIO_PHONE_NUMBER")
 
     if Client is None:
-        return "NOT_CONFIGURED", None, "Install the twilio package."
+        return "NOT_CONFIGURED", None, "Twilio library not installed"
+
+    if not account_sid or not auth_token or not from_number:
+        return "NOT_CONFIGURED", None, "Twilio credentials missing"
+
+    if not phone:
+        return "FAILED", None, "Phone number missing"
+
+    phone = str(phone).strip().replace(" ", "").replace("-", "")
+
+    if phone.isdigit() and len(phone) == 10:
+        phone = "+91" + phone
+    elif phone.isdigit() and len(phone) == 12 and phone.startswith("91"):
+        phone = "+" + phone
+
+    if not phone.startswith("+"):
+        return "FAILED", None, "Invalid phone number"
 
     try:
         client = Client(account_sid, auth_token)
-        result = client.messages.create(
+        sms = client.messages.create(
             body=message,
             from_=from_number,
             to=phone
         )
-        return "SUBMITTED", result.sid, None
+        return "SUBMITTED", sms.sid, None
 
-    except Exception as error:
-        return "FAILED", None, str(error)
+    except TwilioRestException:
+        return "FAILED", None, "Skipped (Twilio trial limit)"
+
+    except Exception as e:
+        return "FAILED", None, str(e)
 
 
 def notify_contacts(alert_id, user_id, latitude, longitude):
@@ -85,9 +106,7 @@ def notify_contacts(alert_id, user_id, latitude, longitude):
 
     user_name = user["name"] if user else "SafeConnect user"
 
-    map_link = (
-        f"https://www.google.com/maps?q={latitude},{longitude}"
-    )
+    map_link = f"https://www.google.com/maps?q={latitude},{longitude}"
 
     message = (
         f"SAFEConnect emergency alert! "
@@ -98,13 +117,11 @@ def notify_contacts(alert_id, user_id, latitude, longitude):
 
     for contact in contacts:
 
-        # Save the in-app notification record.
         sms_status = "NOT_CONSENTED"
         sms_sid = None
         error_message = None
 
         if contact["sms_consent"]:
-            # Basic Indian mobile number validation.
             digits = re.sub(r"\D", "", contact["phone"])
 
             if len(digits) == 10:
@@ -379,7 +396,6 @@ def create_sos():
     conn.commit()
     conn.close()
 
-    # Notify all saved contacts.
     notification_results = notify_contacts(
         alert_id,
         session["user_id"],
