@@ -1,0 +1,19 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Incident Details</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="container">
+    <h1>SafeConnect Incident</h1>
+
+    <h2>Incident #{{ incident.id }}</h2>
+    <p>Title: {{ incident.title }}</p>
+    <p>Created: {{ incident.created_at }}</p>
+
+    <a href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+</div>
+</body>
+</html>

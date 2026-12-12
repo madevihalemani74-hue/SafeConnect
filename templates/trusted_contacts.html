@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SafeConnect - Trusted Contacts</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            font-family: Arial;
+            background: #f1f4f9;
+            padding: 20px;
+        }
+        .container {
+            max-width: 650px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            box-sizing: border-box;
+        }
+        button {
+            background: #2458a6;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .contact {
+            background: #f1f4f9;
+            padding: 15px;
+            margin: 12px 0;
+            border-radius: 8px;
+        }
+        .delete {
+            background: #d93636;
+        }
+        .consent {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 12px 0;
+        }
+        .consent input {
+            width: auto;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h2>Trusted Contacts</h2>
+    <p>Add emergency contacts who have agreed to receive alerts.</p>
+
+    <form method="POST">
+        <input name="contact_name"
+               placeholder="Contact name" required>
+
+        <input name="phone"
+               type="tel"
+               placeholder="Phone number (e.g. 9876543210)"
+               required>
+
+        <select name="priority" required>
+            <option value="">Choose priority</option>
+            <option value="Primary">Primary</option>
+            <option value="Secondary">Secondary</option>
+        </select>
+
+        <label class="consent">
+            <input type="checkbox"
+                   name="sms_consent"
+                   value="yes">
+            Contact has agreed to receive emergency SMS alerts.
+        </label>
+
+        <button type="submit">Add Contact</button>
+    </form>
+
+    <hr>
+
+    <h3>Saved Contacts</h3>
+
+    {% for contact in contacts %}
+    <div class="contact">
+        <h3>{{ contact['contact_name'] }}</h3>
+        <p>Phone: {{ contact['phone'] }}</p>
+        <p>Priority: {{ contact['priority'] }}</p>
+        <p>
+            SMS consent:
+            {{ 'Yes' if contact['sms_consent'] else 'No' }}
+        </p>
+
+        <form method="POST"
+              action="{{ url_for('delete_contact', contact_id=contact['id']) }}"
+              onsubmit="return confirm('Delete this contact?')">
+            <button class="delete" type="submit">
+                Delete Contact
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <p>No contacts added yet.</p>
+    {% endfor %}
+
+    <p><a href="{{ url_for('dashboard') }}">Back to Dashboard</a></p>
+
+</div>
+</body>
+</html>

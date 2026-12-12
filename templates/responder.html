@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Responder Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header>
+    <h2>SafeConnect Responder</h2>
+    <a href="{{ url_for('logout') }}">Logout</a>
+</header>
+
+<main class="container">
+    <h2>Emergency Alerts</h2>
+
+    {% for alert in alerts %}
+    <div class="alert-card">
+        <h3>Alert #{{ alert.id }}</h3>
+        <p>User: {{ alert.name }}</p>
+        <p>Status: {{ alert.status }}</p>
+        <p>Latitude: {{ alert.latitude }}</p>
+        <p>Longitude: {{ alert.longitude }}</p>
+
+        <button onclick="updateStatus({{ alert.id }}, 'Acknowledged')">
+            Acknowledge
+        </button>
+
+        <button onclick="updateStatus({{ alert.id }}, 'En Route')">
+            En Route
+        </button>
+
+        <button onclick="updateStatus({{ alert.id }}, 'Resolved')">
+            Resolved
+        </button>
+    </div>
+    {% else %}
+    <p>No alerts available.</p>
+    {% endfor %}
+</main>
+
+<script src="{{ url_for('static', filename='js/responder.js') }}"></script>
+</body>
+</html>

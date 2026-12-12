@@ -1,0 +1,591 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeConnect Dashboard</title>
+
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f4f9;
+            color: #263248;
+        }
+
+        header {
+            background: #202e60;
+            color: white;
+            padding: 18px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        header a {
+            color: white;
+            text-decoration: none;
+        }
+
+        main {
+            max-width: 950px;
+            margin: 25px auto;
+            padding: 15px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            margin-bottom: 22px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px #ddd;
+        }
+
+        .sos-button {
+            width: 155px;
+            height: 155px;
+            border-radius: 50%;
+            border: none;
+            background: #e53935;
+            color: white;
+            font-size: 32px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            background: #2458a6;
+            color: white;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        .cancel {
+            background: #333;
+        }
+
+        .stop {
+            background: #d9534f;
+        }
+
+        .info {
+            background: #edf2fa;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 8px;
+        }
+
+        .notification {
+            background: #edf2fa;
+            padding: 14px;
+            margin: 10px 0;
+            border-radius: 8px;
+        }
+
+        a.link {
+            color: #2458a6;
+            font-weight: bold;
+        }
+
+        #map {
+            height: 350px;
+            width: 100%;
+            border-radius: 10px;
+            margin-top: 15px;
+        }
+
+        .status {
+            font-weight: bold;
+            color: #2458a6;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>SafeConnect</h2>
+    <span>Welcome, {{ name }}</span>
+    <a href="{{ url_for('logout') }}">Logout</a>
+</header>
+
+<main>
+
+    <!-- SOS SECTION -->
+    <div class="card" style="text-align:center">
+
+        <h2>Emergency SOS</h2>
+
+        <p>Press SOS to start a simulated emergency alert.</p>
+
+        <button class="sos-button" onclick="startCountdown()">
+            SOS
+        </button>
+
+        <h3 id="countdown"></h3>
+
+        <h3 id="sosStatus" class="status">
+            No active emergency
+        </h3>
+
+        <button class="cancel" onclick="cancelSOS()">
+            Cancel SOS
+        </button>
+
+    </div>
+
+
+    <!-- LOCATION SECTION -->
+    <div class="card">
+
+        <h2>GPS Location Tracking</h2>
+
+        <button onclick="startLocation()">
+            Start Location
+        </button>
+
+        <button class="stop" onclick="stopLocation()">
+            Stop Location
+        </button>
+
+        <div class="info">
+
+            <p><b>Latitude:</b> <span id="latitude">--</span></p>
+
+            <p><b>Longitude:</b> <span id="longitude">--</span></p>
+
+            <p><b>Accuracy:</b> <span id="accuracy">--</span></p>
+
+            <p><b>Battery:</b> <span id="battery">--</span></p>
+
+            <p id="gpsStatus">Location not started</p>
+
+        </div>
+
+        <div id="map"></div>
+
+    </div>
+
+
+    <!-- TRUSTED CONTACTS -->
+    <div class="card">
+
+        <h2>Trusted Emergency Contacts</h2>
+
+        <p>
+            Manage your primary and secondary emergency contacts.
+        </p>
+
+        <a class="link" href="{{ url_for('trusted_contacts') }}">
+            Manage Trusted Contacts
+        </a>
+
+    </div>
+
+
+    <!-- NOTIFICATIONS -->
+    <div class="card">
+
+        <h2>Emergency Notifications</h2>
+
+        <p>Notification results for your SOS alert:</p>
+
+        <div id="notificationResults">
+            No notifications yet.
+        </div>
+
+        <a class="link" href="{{ url_for('notifications') }}">
+            View Notification History
+        </a>
+
+    </div>
+
+</main>
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+let countdownTimer = null;
+let seconds = 5;
+
+let activeAlertId = null;
+let watchId = null;
+
+let map = null;
+let marker = null;
+
+let sosActive = false;
+
+
+function startCountdown() {
+
+    if (sosActive || countdownTimer) {
+        return;
+    }
+
+    seconds = 5;
+
+    document.getElementById("countdown").innerText =
+        "SOS activates in " + seconds + " seconds";
+
+    countdownTimer = setInterval(function() {
+
+        seconds--;
+
+        document.getElementById("countdown").innerText =
+            "SOS activates in " + seconds + " seconds";
+
+        if (seconds <= 0) {
+
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+
+            createSOS();
+        }
+
+    }, 1000);
+}
+
+
+async function createSOS() {
+
+    if (!navigator.geolocation) {
+        document.getElementById("sosStatus").innerText =
+            "GPS is not supported by this browser";
+        return;
+    }
+
+    document.getElementById("sosStatus").innerText =
+        "Getting your location...";
+
+    navigator.geolocation.getCurrentPosition(
+        async function(position) {
+
+            try {
+
+                let battery = null;
+
+                if (navigator.getBattery) {
+                    try {
+                        const batteryInfo = await navigator.getBattery();
+                        battery = Math.round(batteryInfo.level * 100);
+                    } catch (e) {}
+                }
+
+                const response = await fetch("/api/sos", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                        accuracy: position.coords.accuracy,
+                        battery: battery
+                    })
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || "SOS creation failed");
+                }
+
+                activeAlertId = result.alert_id;
+                sosActive = true;
+
+                document.getElementById("sosStatus").innerText =
+                    "Emergency alert is active. Alert ID: " + activeAlertId;
+
+                document.getElementById("countdown").innerText =
+                    "Emergency alert activated!";
+
+                displayNotifications(result.notifications);
+
+                startLocation();
+
+            } catch (error) {
+
+                document.getElementById("sosStatus").innerText =
+                    "Error: " + error.message;
+
+            }
+
+        },
+
+        function(error) {
+
+            document.getElementById("sosStatus").innerText =
+                "GPS error: " + error.message;
+
+        },
+
+        {
+            enableHighAccuracy: true,
+            timeout: 15000
+        }
+    );
+}
+
+
+function displayNotifications(items) {
+
+    const output =
+        document.getElementById("notificationResults");
+
+    output.innerHTML = "";
+
+    if (!items || items.length === 0) {
+
+        output.innerText = "No trusted contacts found.";
+        return;
+    }
+
+    items.forEach(function(item) {
+
+        const div = document.createElement("div");
+        div.className = "notification";
+
+        const title = document.createElement("h3");
+
+        title.textContent =
+            item.contact + " (" + item.priority + ")";
+
+        const details = document.createElement("p");
+
+        details.textContent =
+            "In-app: " + item.in_app +
+            " | SMS: " + item.sms;
+
+        div.appendChild(title);
+        div.appendChild(details);
+
+        if (item.error) {
+
+            const error = document.createElement("p");
+            error.textContent = "Reason: " + item.error;
+
+            div.appendChild(error);
+        }
+
+        output.appendChild(div);
+
+    });
+
+}
+
+
+async function cancelSOS() {
+
+    if (countdownTimer) {
+
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+
+        document.getElementById("countdown").innerText =
+            "SOS cancelled before activation";
+
+        return;
+    }
+
+    if (!activeAlertId) {
+        return;
+    }
+
+    try {
+
+        const response = await fetch(
+            "/api/alert/" + activeAlertId + "/cancel",
+            { method: "POST" }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error);
+        }
+
+        sosActive = false;
+        activeAlertId = null;
+
+        stopLocation();
+
+        document.getElementById("sosStatus").innerText =
+            "SOS cancelled successfully";
+
+        document.getElementById("countdown").innerText = "";
+
+    } catch (error) {
+
+        alert(error.message);
+
+    }
+
+}
+
+
+async function startLocation() {
+
+    if (!navigator.geolocation) {
+        alert("GPS not supported");
+        return;
+    }
+
+    if (!activeAlertId) {
+        alert("Activate SOS before sharing location.");
+        return;
+    }
+
+    if (watchId !== null) {
+        return;
+    }
+
+    document.getElementById("gpsStatus").innerText =
+        "Tracking location...";
+
+    watchId = navigator.geolocation.watchPosition(
+
+        async function(position) {
+
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+            const accuracy = position.coords.accuracy;
+
+            document.getElementById("latitude").innerText =
+                latitude;
+
+            document.getElementById("longitude").innerText =
+                longitude;
+
+            document.getElementById("accuracy").innerText =
+                accuracy.toFixed(1) + " meters";
+
+            let battery = null;
+
+            if (navigator.getBattery) {
+
+                try {
+
+                    const batteryInfo = await navigator.getBattery();
+
+                    battery = Math.round(batteryInfo.level * 100);
+
+                } catch (e) {}
+
+            }
+
+            document.getElementById("battery").innerText =
+                battery === null ? "Unavailable" : battery + "%";
+
+            document.getElementById("gpsStatus").innerText =
+                "Location updated successfully";
+
+            if (!map) {
+
+                map = L.map("map").setView(
+                    [latitude, longitude], 16
+                );
+
+                L.tileLayer(
+                    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                    {
+                        attribution: "OpenStreetMap"
+                    }
+                ).addTo(map);
+
+            }
+
+            if (marker) {
+
+                marker.setLatLng([latitude, longitude]);
+
+            } else {
+
+                marker = L.marker(
+                    [latitude, longitude]
+                ).addTo(map);
+
+            }
+
+            map.setView([latitude, longitude], 16);
+
+            try {
+
+                const response = await fetch("/api/location", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        alert_id: activeAlertId,
+                        latitude: latitude,
+                        longitude: longitude,
+                        accuracy: accuracy,
+                        battery: battery
+                    })
+                });
+
+                if (!response.ok) {
+                    document.getElementById("gpsStatus").innerText =
+                        "Location received but database update failed";
+                }
+
+            } catch (error) {
+
+                document.getElementById("gpsStatus").innerText =
+                    "Unable to save location";
+
+            }
+
+        },
+
+        function(error) {
+
+            document.getElementById("gpsStatus").innerText =
+                "GPS error: " + error.message;
+
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 5000
+        }
+
+    );
+
+}
+
+
+function stopLocation() {
+
+    if (watchId !== null) {
+
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+
+    }
+
+    document.getElementById("gpsStatus").innerText =
+        "Location tracking stopped";
+
+}
+
+</script>
+
+</body>
+</html>

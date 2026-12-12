@@ -1,0 +1,66 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SafeConnect Notification History</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f1f4f9;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        .item {
+            background: #edf2fa;
+            padding: 15px;
+            margin: 12px 0;
+            border-radius: 8px;
+        }
+
+        a {
+            color: #2458a6;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <h2>Emergency Notification History</h2>
+
+    {% for item in records %}
+
+    <div class="item">
+        <h3>{{ item['contact_name'] }}</h3>
+        <p>Priority: {{ item['priority'] }}</p>
+        <p>Alert ID: {{ item['alert_id'] }}</p>
+        <p>In-app: {{ item['in_app_status'] }}</p>
+        <p>SMS: {{ item['sms_status'] }}</p>
+
+        {% if item['error_message'] %}
+            <p>Reason: {{ item['error_message'] }}</p>
+        {% endif %}
+
+        <p>{{ item['created_at'] }}</p>
+    </div>
+
+    {% else %}
+
+    <p>No notifications yet.</p>
+
+    {% endfor %}
+
+    <a href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+
+</div>
+
+</body>
+</html>
